@@ -315,6 +315,27 @@ for example into `01-load-test/results/<RUN_ID>/telemetry/`.
 - **Figures:** `05-results/e2_figures.py <results-dir>` draws the scale-out timeline and the
   activation milestones of all repetitions from the run folders.
 
+### E2b: load sharing between the two connectors
+
+E2 used one load client (one source address, keep-alive on); the edge moved all new connections to
+C2 instead of sharing them, so E2 did not show a capacity gain. E2b tests how the edge selects a
+connector. The procedure (Hungarian runbook) is kept with the thesis files; the tools are:
+
+- `run_hey_stepped.py --client-tag A-lab [--disable-keepalive] [--start-at 2026-12-05T18:30:00Z]`:
+  every request carries `client=<tag>-s<sweep>-c<level>` in its query, so the backend log attributes it
+  to a client and a run; `--start-at` lets clients on different networks start together.
+  `runs.csv` gets the columns `client_tag`, `request_tag`, `keepalive`.
+- `05-results/e2b_nginx_aggregate.sh FROM TO OUT.csv` on the backend: per-second request counts per
+  connector source address, client tag and status (read only, UTC log assumed and checked).
+- `05-results/e2b_share.py --nginx OUT.csv --runs <run dirs> [--group NAME=DIR,DIR] [--compare BASE:TEST] --out DIR`:
+  per-run connector share with a 95 % Wilson interval, the assignment (C1 only / C2 only / split), a
+  log-vs-hey completeness ratio, summed RPS of concurrent clients and the 1-vs-2-connector gain.
+- The lab's outbound traffic leaves through one NAT address, so extra lab VMs are the same source
+  for the edge; different source addresses need clients on other networks.
+- With keep-alive off every request is a new TCP+TLS connection: raise the client's ephemeral port
+  range and enable `net.ipv4.tcp_tw_reuse=1`, otherwise TIME_WAIT limits the rate (about 470 new
+  connections/s with the default 28k ports and 60 s TIME_WAIT).
+
 ### Scaler on its own
 
 Always test the configuration with the simulated mode first:

@@ -278,5 +278,68 @@ class RunLoopTests(OfflineTestCase):
         self.assertTrue(hey.parse_args([], {"LOAD_FOLLOW_REDIRECTS": "false"}).no_follow_redirects)
 
 
+
+class E2bOptionTests(OfflineTestCase):
+    """E2b load-sharing options: keep-alive off, client tag in the URL, synchronised start."""
+
+    def _cfg(self, out_dir, *extra):
+        args = hey.parse_args(["--url", "https://app.test.invalid/?a=1", "--steps", "10", "--sweeps", "2",
+                               "--duration", "10s", "--run-id", "T-2", "--output-dir", out_dir, *extra], {})
+        return hey.Config(args)
+
+    def test_defaults_leave_the_command_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = self._cfg(d)
+        self.assertFalse(cfg.disable_keepalive)
+        self.assertIsNone(cfg.client_tag)
+        self.assertIsNone(cfg.start_at)
+        self.assertEqual(hey.tagged_url("https://x.invalid/", None), "https://x.invalid/")
+        self.assertNotIn("-disable-keepalive", hey.build_hey_command("hey", "u", 5, "1s", 0, True))
+
+    def test_keepalive_off_and_tags_reach_hey_and_outputs(self):
+        calls = []
+
+        def runner(cmd, timeout):
+            calls.append(cmd)
+            return 0, report(100), ""
+
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            cfg = self._cfg(d, "--disable-keepalive", "--client-tag", "B-home")
+            runs, _, manifest = hey.run_benchmark(cfg, runner, sleep=lambda s: None)
+            with open(os.path.join(d, "T-2", "runs.csv"), encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+        self.assertTrue(all("-disable-keepalive" in c for c in calls))
+        self.assertEqual([c[-1] for c in calls], ["https://app.test.invalid/?a=1&client=B-home-s1-c10",
+                                                  "https://app.test.invalid/?a=1&client=B-home-s2-c10"])
+        self.assertEqual([r["request_tag"] for r in rows], ["B-home-s1-c10", "B-home-s2-c10"])
+        self.assertEqual({r["keepalive"] for r in rows}, {"False"})
+        self.assertFalse(manifest["config"]["keepalive"])
+        self.assertEqual(manifest["config"]["client_tag"], "B-home")
+
+    def test_start_at_waits_and_refuses_the_past(self):
+        base = datetime(2026, 12, 5, 18, 29, 50, tzinfo=timezone.utc)
+        clock = {"t": base}
+
+        def now():
+            return clock["t"]
+
+        def sleep(s):
+            clock["t"] += timedelta(seconds=s)
+
+        start = hey.parse_start_at("2026-12-05T18:30:00Z")
+        self.assertEqual(hey.wait_until(start, now, sleep), 10.0)
+        self.assertGreaterEqual(now(), start)
+        with self.assertRaises(ValueError):
+            hey.wait_until(start - timedelta(minutes=1), now, sleep)
+        with self.assertRaises(ValueError):
+            hey.parse_start_at("2026-12-05T18:30:00")   # no time zone
+
+    def test_bad_client_tag_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            for tag in ("a b", "x&client=y", "a" * 41):
+                with self.subTest(tag=tag), self.assertRaises(ValueError):
+                    self._cfg(d, "--client-tag", tag)
+
+
 if __name__ == "__main__":
     unittest.main()

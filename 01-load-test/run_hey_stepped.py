@@ -53,6 +53,17 @@ Redirects: hey follows redirects by default and records the final response statu
 --no-follow-redirects (hey -disable-redirects) a 3xx is recorded as a non-success response.
 TLS: hey does not verify server certificates (hey's own client setting); TLS problems therefore do
 not show up as transport errors here.
+
+E2b load-sharing options (all off by default; the E1/E2 behaviour is unchanged without them)
+  --disable-keepalive   hey -disable-keepalive: every request opens a new TCP+TLS connection. The
+                        rate is then limited by the client's handshakes and ephemeral ports (TIME_WAIT);
+                        the result is not comparable with keep-alive throughput.
+  --client-tag TAG      appends client=<TAG>-s<sweep>-c<level> to the URL query, so that the backend
+                        access log can attribute every request to a client and a run (the connector is
+                        the log's source address). The static target page ignores the parameter.
+  --start-at TIME       waits until this UTC time (ISO 8601, e.g. 2026-12-05T18:30:00Z) before the first
+                        run, so that load clients on different networks start together. The wait
+                        is recorded; a start time in the past is refused.
 """
 
 import os
@@ -65,12 +76,14 @@ import shutil
 import signal
 import argparse
 import platform
+import urllib.parse
 import statistics
 import subprocess
 from datetime import datetime, timezone
 
 HEY_PERCENTILES = ("10", "25", "50", "75", "90", "95", "99")
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+CLIENT_TAG_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 
 RUN_FIELDS = [
     "run_id", "sweep", "concurrency", "valid", "invalid_reason", "exit_code",
@@ -82,6 +95,7 @@ RUN_FIELDS = [
     "primary_error_numerator", "primary_error_denominator", "primary_error_rate",
     "err5xx_transport_numerator", "err5xx_transport_denominator", "err5xx_transport_error_rate",
     "lat_all_responses_avg_ms", "lat_all_responses_min_ms", "lat_all_responses_max_ms",
+    "client_tag", "request_tag", "keepalive",
 ]
 
 LEVEL_FIELDS = [
@@ -278,14 +292,52 @@ def duration_to_seconds(text):
     return float(m.group(1)) * {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[m.group(2)]
 
 
-def build_hey_command(hey_path, url, concurrency, duration, qps, follow_redirects):
+def build_hey_command(hey_path, url, concurrency, duration, qps, follow_redirects, disable_keepalive=False):
     cmd = [hey_path, "-z", duration, "-c", str(concurrency)]
     if qps > 0:
         cmd += ["-q", str(qps)]  # hey: rate limit per worker
     if not follow_redirects:
         cmd.append("-disable-redirects")
+    if disable_keepalive:
+        cmd.append("-disable-keepalive")
     cmd.append(url)
     return cmd
+
+
+def request_tag(client_tag, sweep, concurrency):
+    """Per-run tag in the request URL: <client>-s<sweep>-c<level>; None without a client tag."""
+    return f"{client_tag}-s{sweep}-c{concurrency}" if client_tag else None
+
+
+def tagged_url(url, tag):
+    """url with client=<tag> added to its query (existing parameters are kept); url itself without a tag."""
+    if not tag:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True) + [("client", tag)]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def parse_start_at(text):
+    """'2026-12-05T18:30:00Z' (or with +00:00) -> aware UTC datetime; None for an empty value."""
+    if not text:
+        return None
+    value = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    if value.tzinfo is None:
+        raise ValueError("--start-at needs a UTC time with 'Z' or an offset, e.g. 2026-12-05T18:30:00Z")
+    return value.astimezone(timezone.utc)
+
+
+def wait_until(start_at, now, sleep):
+    """Sleeps until start_at (UTC). Returns the seconds waited; refuses a start time in the past."""
+    waited = (start_at - now()).total_seconds()
+    if waited < 0:
+        raise ValueError(f"--start-at {_iso(start_at)} is {-waited:.0f} s in the past; nothing was run")
+    while True:
+        left = (start_at - now()).total_seconds()
+        if left <= 0:
+            return round(waited, 3)
+        sleep(min(left, 1.0))
 
 
 def subprocess_runner(cmd, timeout):
@@ -348,6 +400,10 @@ def run_benchmark(cfg, runner, sleep=time.sleep, clock=time.monotonic, now=_utc_
     os.makedirs(raw_dir, exist_ok=True)
     percentiles = cfg.percentiles
     run_fields = RUN_FIELDS + [f"lat_all_responses_p{p}_ms" for p in percentiles]
+    waited = None
+    if cfg.start_at is not None:
+        print(f"[*] Waiting until {_iso(cfg.start_at)} (UTC) before the first run ...")
+        waited = wait_until(cfg.start_at, now, sleep)
     started = now()
     mono0 = clock()
     runs = []
@@ -362,7 +418,7 @@ def run_benchmark(cfg, runner, sleep=time.sleep, clock=time.monotonic, now=_utc_
             interrupted = stop.where
         except KeyboardInterrupt:
             interrupted = {"during": "pause between runs"}
-    return _finish_benchmark(cfg, out_dir, runs, percentiles, started, now, interrupted)
+    return _finish_benchmark(cfg, out_dir, runs, percentiles, started, now, interrupted, waited)
 
 
 class _Interrupted(Exception):
@@ -374,7 +430,9 @@ class _Interrupted(Exception):
 def _sweep_loop(cfg, runner, sleep, clock, now, mono0, raw_dir, run_fields, writer, f, runs):
     for sweep in range(1, cfg.sweeps + 1):
         for level in cfg.steps:
-            cmd = build_hey_command(cfg.hey_path, cfg.url, level, cfg.duration, cfg.qps, cfg.follow_redirects)
+            tag = request_tag(cfg.client_tag, sweep, level)
+            cmd = build_hey_command(cfg.hey_path, tagged_url(cfg.url, tag), level, cfg.duration, cfg.qps,
+                                    cfg.follow_redirects, cfg.disable_keepalive)
             t0, w0 = clock(), now()
             stop = None
             try:
@@ -393,7 +451,8 @@ def _sweep_loop(cfg, runner, sleep, clock, now, mono0, raw_dir, run_fields, writ
             row.update({"run_id": cfg.run_id, "sweep": sweep, "concurrency": level, "exit_code": code,
                         "started_utc": _iso(w0), "ended_utc": _iso(w1),
                         "mono_start_sec": round(t0 - mono0, 3), "mono_end_sec": round(t1 - mono0, 3),
-                        "wall_duration_sec": round(t1 - t0, 3), "raw_output_file": f"raw/{raw_name}"})
+                        "wall_duration_sec": round(t1 - t0, 3), "raw_output_file": f"raw/{raw_name}",
+                        "client_tag": cfg.client_tag, "request_tag": tag, "keepalive": not cfg.disable_keepalive})
             if code != 0:
                 reason = stderr.strip()[:200] or f"hey exit code {code}"
                 row.update({"valid": False, "invalid_reason": reason})
@@ -413,7 +472,7 @@ def _sweep_loop(cfg, runner, sleep, clock, now, mono0, raw_dir, run_fields, writ
             sleep(cfg.cooldown_sec)
 
 
-def _finish_benchmark(cfg, out_dir, runs, percentiles, started, now, interrupted):
+def _finish_benchmark(cfg, out_dir, runs, percentiles, started, now, interrupted, waited=None):
     levels = [aggregate_level(level, [r for r in runs if r["concurrency"] == level], cfg.sweeps,
                               cfg.accept_max_error_rate, percentiles) for level in cfg.steps]
     computed_status = {lv["concurrency"]: lv["status"] for lv in levels}
@@ -446,7 +505,13 @@ def _finish_benchmark(cfg, out_dir, runs, percentiles, started, now, interrupted
                                          if cfg.follow_redirects else
                                          "hey -disable-redirects; a 3xx response is a non-success response"),
                    "tls_certificate_verification": "not performed (hey client setting, not configurable)",
-                   "percentiles": percentiles, "hey_path": cfg.hey_path},
+                   "percentiles": percentiles, "hey_path": cfg.hey_path,
+                   "keepalive": not cfg.disable_keepalive,
+                   "client_tag": cfg.client_tag,
+                   "request_tag_format": "client=<client_tag>-s<sweep>-c<concurrency> in the URL query"
+                                         if cfg.client_tag else None,
+                   "start_at_utc": _iso(cfg.start_at) if cfg.start_at else None,
+                   "waited_for_start_sec": waited},
         "environment": {"host": platform.node(), "python": platform.python_version()},
         "definitions": {
             "measurement_run": "one hey process at one concurrency level in one sweep",
@@ -506,6 +571,12 @@ def parse_args(argv, env):
     p.add_argument("--timeout-margin", type=float, default=60.0, help="Extra seconds before a run is aborted")
     p.add_argument("--output-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "results"))
     p.add_argument("--dry-run", action="store_true", help="Synthetic hey output; no traffic, not a measurement")
+    p.add_argument("--disable-keepalive", action="store_true",
+                   default=_env(env, "LOAD_DISABLE_KEEPALIVE", "false").lower() in ("1", "true", "yes", "on"),
+                   help="hey -disable-keepalive: a new TCP+TLS connection for every request")
+    p.add_argument("--client-tag", default=_env(env, "LOAD_CLIENT_TAG", ""),
+                   help="Adds client=<TAG>-s<sweep>-c<level> to the URL query (backend log attribution)")
+    p.add_argument("--start-at", default="", help="UTC start time of the first run, e.g. 2026-12-05T18:30:00Z")
     return p.parse_args(argv)
 
 
@@ -525,6 +596,9 @@ class Config:
         self.dry_run = args.dry_run
         self.output_dir = args.output_dir
         self.timeout_sec = duration_to_seconds(args.duration) + args.timeout_margin
+        self.disable_keepalive = args.disable_keepalive
+        self.client_tag = args.client_tag or None
+        self.start_at = parse_start_at(args.start_at)
         self.run_id = args.run_id or f"{now().strftime('%Y%m%dT%H%M%SZ')}-{args.label}"
         self.validate()
 
@@ -542,6 +616,8 @@ class Config:
             raise ValueError(f"hey only reports percentiles {', '.join(HEY_PERCENTILES)}; got {bad}")
         if not RUN_ID_RE.match(self.run_id):
             raise ValueError("RUN_ID may contain only letters, digits, '.', '_' and '-'")
+        if self.client_tag and not CLIENT_TAG_RE.match(self.client_tag):
+            raise ValueError("client tag may contain only letters, digits, '.', '_' and '-' (max 40)")
 
 
 def _raise_interrupt(signum, frame):
@@ -593,10 +669,13 @@ def main(argv=None, environ=None, runner=None, sleep=time.sleep):
     print(f"[*] Target   : {cfg.url}")
     print(f"[*] Levels   : {cfg.steps} x {cfg.sweeps} sweeps, {cfg.duration} per run")
     print(f"[*] Success  : HTTP {sorted(cfg.success_statuses)}; accept if every run < {cfg.accept_max_error_rate:.2%}")
+    if cfg.disable_keepalive or cfg.client_tag or cfg.start_at:
+        print(f"[*] E2b      : keep-alive {'OFF' if cfg.disable_keepalive else 'on'}; client tag {cfg.client_tag or '-'}; "
+              f"start at {_iso(cfg.start_at) if cfg.start_at else 'now'}")
     previous = _sigterm_as_interrupt()
     try:
         _, _, manifest = run_benchmark(cfg, runner, sleep=sleep)
-    except FileExistsError as exc:
+    except (FileExistsError, ValueError) as exc:
         print(f"[!] {exc}")
         return 2
     finally:
