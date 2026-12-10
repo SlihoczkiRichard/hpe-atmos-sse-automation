@@ -94,7 +94,7 @@ def e1(a):
                        Patch(facecolor=ORANGE, hatch="//", edgecolor="white", label="overload (accepted, < 1% errors)"),
                        Patch(facecolor=VERM, hatch="xx", edgecolor="white", label="not accepted (≥ 1% errors)"),
                        Line2D([], [], marker="o", color="black", ls="none", ms=4, label="single 60 s run")],
-              loc="upper left", ncol=2, fontsize=8)
+              loc="upper left", ncol=2, fontsize=8, columnspacing=7.0)  # right column starts right of the capacity-limit line
     a1.grid(axis="y", color="#e5e5e5"); a1.set_axisbelow(True)
     p95 = [float(r["p95_ms_median"]) for r in lev]; p99 = [float(r["p99_ms_median"]) for r in lev]
     cpu = [float(r["cpu_not_idle_pct_mean_median"]) for r in lev]
