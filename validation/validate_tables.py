@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent re-computation of the values in Tables 4.2, 4.5, 4.6, 4.10 and 4.12
+"""Independent re-computation of the values in Tables 4.3, 4.5, 4.6, 4.9 and 4.10
 from the raw measurement outputs. Written separately from the processing pipeline
 in 05-results/; uses only the Python standard library.
 
@@ -13,7 +13,7 @@ from datetime import datetime
 R = sys.argv[1] if len(sys.argv) > 1 else "results"
 
 def e1():
-    print("== Table 4.2 (E1, run E1-20261106-02) ==")
+    print("== Table 4.3 (E1, run E1-20261106-02) ==")
     rows = [r for r in csv.DictReader(open(f"{R}/E1/E1-20261106-02/data/runs.csv")) if r["valid"] == "True"]
     lv = {}
     for r in rows:
@@ -60,7 +60,7 @@ def e2():
         print(f"{k}         {st.median(v):.0f} [{min(v):.0f}-{max(v):.0f}]        {st.median(p):.0f}")
 
 def e3():
-    print("\n== Table 4.10 (E3) ==")
+    print("\n== Table 4.9 (E3) ==")
     print("run                last_OK first_fail recovery outage failed(+later) reconnect   (s)")
     rec, out = [], []
     for name in ("CAL2", "r03", "r04", "r05", "r06"):
@@ -85,7 +85,7 @@ def e3():
     print(f"median recovery {st.median(rec):.1f}, median outage {st.median(out):.1f}")
 
 def e4():
-    print("\n== Table 4.12 (E4) ==")
+    print("\n== Table 4.10 (E4) ==")
     print("run                       first_block  stable_block  unblock   (s)")
     for d in [f"{R}/E4/E4-20261116-c05/canary.attempt2"] + \
              [f"{R}/E4/E4-20261116-c0{i}/canary" for i in (6, 7, 8, 9)]:

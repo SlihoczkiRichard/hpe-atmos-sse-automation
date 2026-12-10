@@ -35,6 +35,11 @@ Details and limitations: see the thesis and [docs/validation-status.md](docs/val
 `00-preflight/` checks testbed assumptions read-only; `05-results/` processes the outputs of all
 four experiments into figures, CSV files and a processing manifest.
 
+Naming: the thesis calls the E2 mechanism *scale-up* (switching to a preconfigured, larger standby
+connector). In the code, the activation threshold keeps its original name `scale-out`
+(`--scale-out-pct`, `CPU_SCALE_OUT_THRESHOLD`); it is the same 80 % CPU trigger. E2b is the
+repository name of the connector-selection tests D1–D10 of the thesis; no load sharing was observed.
+
 ## Repository structure
 
 ```text
@@ -45,7 +50,8 @@ hpe-atmos-sse-automation/
 ├── 03-failover/         TCP/HTTP/persistent availability probes, operator markers, analysis
 ├── 04-threat-intel/     URLhaus sync into a custom web category; canary blocking experiment
 ├── 05-results/          common result processing and figures (scan -> reviewed spec -> process)
-├── validation/        independent re-computation of the thesis tables from the stored outputs
+│   └── thesis_figures/  the seven Chapter 4 figures of the thesis, regenerated from stored outputs
+├── validation/          independent re-computation of the thesis tables from the stored outputs
 ├── lab.py               optional menu / one-command runner over the scripts above
 ├── docs/                architecture, measurement guide, validation status
 ├── tests/               offline test suite (unittest; no network)
@@ -101,15 +107,39 @@ the low-load, single-connector pilot.
 
 ## Reproducing the thesis tables
 
-Download `results_thesis.zip` from the `v1.2` release, unpack it into `results/`, then run:
+Download `results_thesis.zip` from the `v1.2` release and unpack it in the repository root (it
+creates `results/E1` … `results/E4` with the runs used in the thesis), then run:
 
 ```bash
 python3 validation/validate_tables.py results
 ```
 
 The script uses only the Python standard library and shares no code with `05-results/`. It recomputes
-Tables 4.2 (E1), 4.5 and 4.6 (E2), 4.10 (E3) and 4.12 (E4) of the thesis; the expected output is in
+Tables 4.3 (E1), 4.5 and 4.6 (E2), 4.9 (E3) and 4.10 (E4) of the thesis; the expected output is in
 `validation/validate_output.txt`.
+
+## Regenerating the thesis figures
+
+All seven figures of Chapter 4 are drawn from the same stored outputs (matplotlib, see
+`requirements-results.txt`):
+
+```bash
+python3 05-results/thesis_figures/make_thesis_figures.py --results results --out results/figures
+```
+
+The defaults are the runs used in the thesis. After a repeated measurement, pass the new run
+identifiers, for example `--only e3 --e3-runs E3-<date>-r01,E3-<date>-r02`; `--help` lists all
+options (run IDs per experiment, the E2 backend count file, the connector source addresses, and
+the manual activation time of an E4 run).
+
+## Versions
+
+| Tag | Meaning |
+|---|---|
+| `v1.2` | Version used in the thesis; release with `results_thesis.zip` |
+| `v1.1` | Version used for the E2b connector-selection measurements |
+| `v1.0` | Measurement code after experiments E1–E4 |
+| `e3-20261109` | Commit recorded by the E3 runs of 2026-11-09 (kept for provenance; see docs/validation-status.md) |
 
 ## Optional menu: `lab.py`
 

@@ -1,3 +1,6 @@
+# Local editor settings
+.vscode/
+
 # Local secrets
 .env
 .env.*
@@ -21,6 +24,7 @@ coverage.xml
 test_run*.txt
 
 # Generated measurement output
+results_thesis.zip
 **/results/
 05-results/processed/
 05-results/specs/

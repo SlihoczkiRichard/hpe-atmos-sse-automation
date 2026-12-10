@@ -312,8 +312,9 @@ for example into `01-load-test/results/<RUN_ID>/telemetry/`.
   C2 takes over most of the load (C2 CPU 85-94 %, C1 24-44 %); throughput does not rise (round
   medians 4094, 3913, 3797, 3780, 3833 1/s), errors <= 0.021 %. With one client IP this does not show
   per-connection balancing across both connectors; a second client address would be needed for that.
-- **Figures:** `05-results/e2_figures.py <results-dir>` draws the scale-out timeline and the
-  activation milestones of all repetitions from the run folders.
+- **Figures:** `05-results/thesis_figures/make_thesis_figures.py --only e2` draws the activation
+  timeline of one repetition and the activation milestones of all repetitions from the run folders
+  (see *Regenerating the thesis figures* in the README).
 
 ### E2b: connector selection tests (no load sharing was observed)
 
@@ -453,7 +454,7 @@ cleared, `n TEXT` note), then runs the analysis. Settings used for the thesis ru
 - **Code version:** the 11-14 runs (and all E2 runs) recorded commit `1d40ba5`; the 11-09 runs
   recorded `5d18f0d`, an earlier version of the same commit that differs only in `.env.example`,
   `05-results/plots.py` and this guide (`03-failover/` and `lab.py` are identical).
-- **Figures:** `05-results/e3_figures.py <results-dir>` draws the failover timeline of all
+- **Figures:** `05-results/thesis_figures/make_thesis_figures.py --only e3` draws the failover timeline of all
   repetitions.
 
 ## Experiment 4 – threat intelligence and perceived blocking delay

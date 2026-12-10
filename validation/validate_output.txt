@@ -1,4 +1,4 @@
-== Table 4.2 (E1, run E1-20261106-02) ==
+== Table 4.3 (E1, run E1-20261106-02) ==
 valid runs 18, attempts 2543771, HTTP 502 7425
 c     runs succRPS(med) [min-max]   err% min-max   mean   p50    p95     p99
 400   3      1381.2 [1330.1-1743.4]  0.000-0.000  277.0  221.4  289.5  921.1
@@ -23,7 +23,7 @@ load run  succRPS median [range]   p95 median (ms)
 4         3780 [3736-3792]        576
 5         3833 [3773-3869]        589
 
-== Table 4.10 (E3) ==
+== Table 4.9 (E3) ==
 run                last_OK first_fail recovery outage failed(+later) reconnect   (s)
 E3-20261109-CAL2     2.3    4.6      302.0   299.0  130 (+0)        418
 E3-20261109-r03      1.8    4.2      294.7   292.2  127 (+2)        484
@@ -32,7 +32,7 @@ E3-20261114-r05      1.7    4.0      303.8   301.4  131 (+0)        482
 E3-20261114-r06      1.2    3.5      301.0   299.2  130 (+1)        482
 median recovery 301.5, median outage 299.1
 
-== Table 4.12 (E4) ==
+== Table 4.10 (E4) ==
 run                       first_block  stable_block  unblock   (s)
 E4-20261116-c05      622.8 (from API write; manual apply)  627.7   14.8
 E4-20261116-c06      0.66 (from commit)                  6.8    6.7
