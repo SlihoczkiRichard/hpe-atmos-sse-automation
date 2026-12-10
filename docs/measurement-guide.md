@@ -315,9 +315,10 @@ for example into `01-load-test/results/<RUN_ID>/telemetry/`.
 - **Figures:** `05-results/e2_figures.py <results-dir>` draws the scale-out timeline and the
   activation milestones of all repetitions from the run folders.
 
-### E2b: load sharing between the two connectors
+### E2b: connector selection tests (no load sharing was observed)
 
-E2 used one load client (one source address, keep-alive on); the edge moved all new connections to
+In the thesis these are the connector-selection tests D1–D10: none of them moved any request to C1,
+so the zone behaved as an active–standby pair. E2 used one load client (one source address, keep-alive on); the edge moved all new connections to
 C2 instead of sharing them, so E2 did not show a capacity gain. E2b tests how the edge selects a
 connector. The procedure (Hungarian runbook) is kept with the thesis files; the tools are:
 

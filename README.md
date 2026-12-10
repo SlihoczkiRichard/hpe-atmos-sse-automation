@@ -41,7 +41,7 @@ four experiments into figures, CSV files and a processing manifest.
 hpe-atmos-sse-automation/
 ├── 00-preflight/        read-only testbed pre-flight check
 ├── 01-load-test/        hey/k6 load tests, iperf3 path comparison, connector-VM telemetry (sar)
-├── 02-scaler-poc/       CPU-threshold activation daemon for the secondary connector VM
+├── 02-scaler-poc/       CPU-threshold activation daemon for the standby connector VM
 ├── 03-failover/         TCP/HTTP/persistent availability probes, operator markers, analysis
 ├── 04-threat-intel/     URLhaus sync into a custom web category; canary blocking experiment
 ├── 05-results/          common result processing and figures (scan -> reviewed spec -> process)
