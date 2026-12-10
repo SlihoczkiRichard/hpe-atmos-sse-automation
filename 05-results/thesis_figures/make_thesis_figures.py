@@ -6,7 +6,7 @@ write for each run; no measured value is typed in by hand. The defaults are the 
 thesis (tag v1.2, results_thesis.zip); after a repeated measurement, pass the new run identifiers.
 
 Usage:
-  python 05-results/thesis_figures/make_thesis_figures.py --results results --out figures
+  python 05-results/thesis_figures/make_thesis_figures.py --results results --out results/figures
   python 05-results/thesis_figures/make_thesis_figures.py --only e3 --e3-runs E3-20270110-r01,E3-20270110-r02
 
 Inputs per experiment (relative to --results):
@@ -321,7 +321,7 @@ def e4(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results", help="results directory with E1/ E2/ E3/ E4/ (default: results)")
-    ap.add_argument("--out", default="figures", help="output directory (default: figures)")
+    ap.add_argument("--out", default="results/figures", help="output directory (default: results/figures, ignored by git)")
     ap.add_argument("--only", default="e1,e2,e3,e4", help="comma-separated subset, e.g. e2,e4")
     ap.add_argument("--e1-run", default=THESIS["e1_run"])
     ap.add_argument("--e1-limit", type=int, default=THESIS["e1_limit"], help="capacity limit to mark (concurrency)")
