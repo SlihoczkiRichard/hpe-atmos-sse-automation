@@ -4,26 +4,31 @@ Measurement and automation tooling for a BSc thesis at the Budapest University o
 Economics (BME VIK) on HPE Aruba Networking SSE (Axis Atmos) connectors. The testbed is an HPE
 Aruba SSE Cloud Edge setup with two VMware ESXi hosts, one connector VM per host.
 
-> **Validation status (short):** all components are covered by offline tests (simulated clocks,
-> mocked SSH/HTTP/API and synthetic data). Experiment 1 (`hey` load through the SSE path with C1 and
-> client `sar` telemetry, via `lab.py e1`) has run on the testbed: one connector peaks at about
-> 1400 concurrent clients (about 4000 successful responses/s) and collapses above it. Experiment 2
-> (`lab.py e2`, vCenter power-on, five repetitions) has run: C2 is powered on about 5 s, reachable
-> about 27 s and Available in the portal about 130 s after the power-on call. Experiment 3
-> (`lab.py e3`, five repetitions) has run: after the traffic-carrying connector's NIC is
-> disconnected, the client gets answers again after about 300 s. Experiment 4 (URLhaus
-> sync into a custom web category, and a canary blocking test through the SWG) has run: after the
-> category update and `POST /Commit` the canary was blocked within about 1 s in back-to-back runs and
-> after 610–680 s in "cold" runs (n = 5). Figures produced from
-> dry-run data are watermarked **SIMULATED – NOT A REAL MEASUREMENT** and are not experimental
-> results. Details: [docs/validation-status.md](docs/validation-status.md).
+> **Status:** this repository is the measurement code of the BSc thesis *Empirical Evaluation of
+> Performance, Scalability, and Threat Protection in Connector-Based Zero Trust Architecture*
+> (BME VIK, 2026). The tag **`v1.2`** is the version used in the thesis. The raw measurement
+> outputs from which the thesis tables were computed are attached to the `v1.2` release as
+> `results_thesis.zip`. All components are also covered by offline tests (simulated clocks,
+> mocked SSH/HTTP/API and synthetic data). Figures produced from dry-run data are watermarked
+> **SIMULATED – NOT A REAL MEASUREMENT** and are not experimental results.
+
+### Main results (tested configuration, connector version 4.7.0)
+
+| # | Result |
+|---|---|
+| E1 | A 2-vCPU / 4 GB connector peaked at c = 1400 concurrent clients: median 3888.5 successful responses/s, p95 609 ms; throughput fell and response times grew to seconds above this level, with error rates below 1 % up to c = 2000. |
+| E2 | The CPU-threshold controller powered on the preinstalled standby connector through the vCenter REST API in every repetition: VM on after ~5 s, guest reachable after ~27 s, carrying traffic no later than 78–103 s, reported Available after 123–149 s. An equal-size second connector added no capacity (the edge used one connector at a time); 4 instead of 2 vCPUs raised peak throughput by 33 %. |
+| E3 | After the network adapter of the traffic-carrying connector was disconnected, the service recovered through the other connector after a median of 301.5 s; no request succeeded in between. |
+| E4 | URLhaus indicators were synchronised into a managed web category. The first block appeared ~1 s after activation in three runs and after 10–11 minutes in two; unblocking always took < 15 s. |
+
+Details and limitations: see the thesis and [docs/validation-status.md](docs/validation-status.md).
 
 ## The four experiments
 
 | # | Question | Module |
 |---|---|---|
 | 1 | Capacity and load tolerance of access through a connector | `01-load-test/` |
-| 2 | CPU-threshold activation of a pre-configured secondary connector VM (power-on over ESXi SSH, the vCenter API or by hand; no cloning) | `02-scaler-poc/` |
+| 2 | CPU-threshold activation of a preinstalled, powered-off standby connector VM (power-on through the vCenter REST API in the thesis; ESXi SSH and manual backends also implemented; no cloning) | `02-scaler-poc/` |
 | 3 | Availability and recovery during a manually injected connector failure | `03-failover/` |
 | 4 | URLhaus indicator synchronisation and the *perceived* SWG blocking delay, measured with an own, harmless canary host | `04-threat-intel/` |
 
@@ -40,6 +45,7 @@ hpe-atmos-sse-automation/
 ├── 03-failover/         TCP/HTTP/persistent availability probes, operator markers, analysis
 ├── 04-threat-intel/     URLhaus sync into a custom web category; canary blocking experiment
 ├── 05-results/          common result processing and figures (scan -> reviewed spec -> process)
+├── validation/        independent re-computation of the thesis tables from the stored outputs
 ├── lab.py               optional menu / one-command runner over the scripts above
 ├── docs/                architecture, measurement guide, validation status
 ├── tests/               offline test suite (unittest; no network)
@@ -62,7 +68,7 @@ hpe-atmos-sse-automation/
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/hpe-atmos-sse-automation.git
+git clone https://github.com/SlihoczkiRichard/hpe-atmos-sse-automation.git
 cd hpe-atmos-sse-automation
 python -m pip install -r requirements.txt -r requirements-results.txt
 cp .env.example .env    # then edit .env; secrets are read from the environment only
@@ -93,6 +99,18 @@ the affected value.
 For live measurements follow [docs/measurement-guide.md](docs/measurement-guide.md), starting with
 the low-load, single-connector pilot.
 
+## Reproducing the thesis tables
+
+Download `results_thesis.zip` from the `v1.2` release, unpack it into `results/`, then run:
+
+```bash
+python3 validation/validate_tables.py results
+```
+
+The script uses only the Python standard library and shares no code with `05-results/`. It recomputes
+Tables 4.2 (E1), 4.5 and 4.6 (E2), 4.10 (E3) and 4.12 (E4) of the thesis; the expected output is in
+`validation/validate_output.txt`.
+
 ## Optional menu: `lab.py`
 
 The same procedures are also available from a menu on the load-generator host. It calls the scripts
@@ -121,11 +139,12 @@ It needs key-based SSH to the connector VM (no passwords) and runs itself inside
 ## Academic citation
 
 ```bibtex
-@bachelorsthesis{slihoczki2026atmos,
-  author       = {Richard Slihoczki},
-  title        = {Performance Evaluation, Dynamic Autoscaling, and Policy Automation of HPE Aruba SSE Connectors},
-  school       = {Budapest University of Technology and Economics (BME)},
-  year         = {2026}
+@thesis{slihoczki2026sse,
+  author      = {Rich\'ard Alex Slihoczki},
+  title       = {Empirical Evaluation of Performance, Scalability, and Threat Protection in Connector-Based Zero Trust Architecture},
+  type        = {BSc thesis},
+  institution = {Budapest University of Technology and Economics (BME)},
+  year        = {2026}
 }
 ```
 
@@ -135,5 +154,5 @@ MIT – see [LICENSE](LICENSE).
 
 ## Author
 
-Richard Slihoczki – BSc student, Faculty of Electrical Engineering and Informatics (VIK),
+Richárd Alex Slihoczki – BSc student, Faculty of Electrical Engineering and Informatics (VIK),
 Budapest University of Technology and Economics (BME).
