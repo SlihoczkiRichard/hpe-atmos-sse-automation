@@ -6,8 +6,8 @@ Aruba SSE Cloud Edge setup with two VMware ESXi hosts, one connector VM per host
 
 > **Status:** this repository is the measurement code of the BSc thesis *Empirical Evaluation of
 > Performance, Scalability, and Threat Protection in Connector-Based Zero Trust Architecture*
-> (BME VIK, 2026). The tag **`v1.2`** is the version used in the thesis. The raw measurement
-> outputs from which the thesis tables were computed are attached to the `v1.2` release as
+> (BME VIK, 2026). The tag **`v1.3`** is the version used in the thesis. The raw measurement
+> outputs from which the thesis tables were computed are attached to the `v1.3` release as
 > `results_thesis.zip`. All components are also covered by offline tests (simulated clocks,
 > mocked SSH/HTTP/API and synthetic data). Figures produced from dry-run data are watermarked
 > **SIMULATED – NOT A REAL MEASUREMENT** and are not experimental results.
@@ -107,7 +107,7 @@ the low-load, single-connector pilot.
 
 ## Reproducing the thesis tables
 
-Download `results_thesis.zip` from the `v1.2` release and unpack it in the repository root (it
+Download `results_thesis.zip` from the `v1.3` release and unpack it in the repository root (it
 creates `results/E1` … `results/E4` with the runs used in the thesis), then run:
 
 ```bash
@@ -136,7 +136,8 @@ the manual activation time of an E4 run).
 
 | Tag | Meaning |
 |---|---|
-| `v1.2` | Version used in the thesis; release with `results_thesis.zip` |
+| `v1.3` | Final thesis submission; release with `results_thesis.zip` (raw outputs and final figures) |
+| `v1.2` | Thesis version before the final figure adjustments |
 | `v1.1` | Version used for the E2b connector-selection measurements |
 | `v1.0` | Measurement code after experiments E1–E4 |
 | `e3-20261109` | Commit recorded by the E3 runs of 2026-11-09 (kept for provenance; see docs/validation-status.md) |
